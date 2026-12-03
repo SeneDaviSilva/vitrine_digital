@@ -2,6 +2,7 @@ from uuid import UUID
 
 import streamlit as st
 
+from src.application.use_cases.cardapio.gerar_cardapio import GerarCardapioUseCase
 from src.application.use_cases.loja.atualizar_loja import ArquivoUpload, AtualizarLojaUseCase
 from src.application.use_cases.produto.alternar_disponibilidade import AlternarDisponibilidadeUseCase
 from src.application.use_cases.produto.cadastrar_produto import CadastrarProdutoUseCase
@@ -14,6 +15,7 @@ from src.domain.repositories.produto_repository import ProdutoRepository
 from src.domain.repositories.vendedor_repository import VendedorRepository
 from src.frontend.components.card_loja import render_banner_link_vitrine
 from src.frontend.components.header import render_header_lojista
+from src.frontend.pages.gerador_cardapio import render_gerador_cardapio
 from src.frontend.pages.gerenciamento_produtos import render_gerenciamento_produtos
 from src.infra.security.auth.autenticacao import TokenVitrineEncoder
 
@@ -32,6 +34,7 @@ def render_painel_lojista(
     excluir_produto_uc: ExcluirProdutoUseCase,
     importar_produtos_uc: ImportarProdutosUseCase,
     alternar_disp_uc: AlternarDisponibilidadeUseCase,
+    gerar_cardapio_uc: GerarCardapioUseCase,
 ) -> None:
     loja = loja_repo.buscar_por_id(loja_id)
     vendedor = vendedor_repo.buscar_por_id(vendedor_id)
@@ -55,7 +58,9 @@ def render_painel_lojista(
     link_vitrine = f"{URL_BASE_VITRINE}/?loja={token_publico}"
     render_banner_link_vitrine(link_vitrine)
 
-    tab_gerenciamento, tab_config = st.tabs(["Produtos", "Configurações"])
+    tab_gerenciamento, tab_cardapio, tab_config = st.tabs(
+        ["Produtos", "Gerador de Cardápio", "Configurações"]
+    )
 
     with tab_gerenciamento:
         render_gerenciamento_produtos(
@@ -66,6 +71,14 @@ def render_painel_lojista(
             excluir_uc=excluir_produto_uc,
             importar_uc=importar_produtos_uc,
             alternar_disp_uc=alternar_disp_uc,
+        )
+
+    with tab_cardapio:
+        render_gerador_cardapio(
+            loja=loja,
+            produto_repo=produto_repo,
+            gerar_cardapio_uc=gerar_cardapio_uc,
+            url_vitrine=link_vitrine,
         )
 
     with tab_config:

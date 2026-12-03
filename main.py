@@ -1,14 +1,12 @@
 from dataclasses import dataclass
 from uuid import UUID
-from src.application.use_cases.cardapio.gerar_cardapio import GerarCardapioUseCase
-from src.frontend.pages.gerador_cardapio import render_gerador_cardapio
-from src.infra.rendering.pillow_cardapio_renderer import PillowCardapioRenderer
 
 import streamlit as st
 
 from src.application.use_cases.auth.autenticar_vendedor import AutenticarVendedorUseCase
 from src.application.use_cases.auth.cadastrar_vendedor import CadastrarVendedorUseCase
 from src.application.use_cases.auth.redefinir_senha import RedefinirSenhaUseCase
+from src.application.use_cases.cardapio.gerar_cardapio import GerarCardapioUseCase
 from src.application.use_cases.loja.atualizar_loja import AtualizarLojaUseCase
 from src.application.use_cases.loja.cadastrar_loja import CadastrarLojaUseCase
 from src.application.use_cases.produto.alternar_disponibilidade import AlternarDisponibilidadeUseCase
@@ -24,6 +22,7 @@ from src.frontend.pages.painel_admin import render_painel_admin
 from src.frontend.pages.painel_lojista import render_painel_lojista
 from src.frontend.pages.vitrine_publica import render_vitrine_publica
 from src.infra.database.supabase_client import SupabaseClientFactory
+from src.infra.rendering.pillow_cardapio_renderer import PillowCardapioRenderer
 from src.infra.repositories.loja_repository import SupabaseLojaRepository
 from src.infra.repositories.produto_repository import SupabaseProdutoRepository
 from src.infra.repositories.vendedor_repository import SupabaseVendedorRepository
@@ -34,7 +33,7 @@ st.set_page_config(page_title="Vitrine Digital", layout="centered")
 
 
 @dataclass
-class AppContainer: 
+class AppContainer:
     vendedor_repo: SupabaseVendedorRepository
     loja_repo: SupabaseLojaRepository
     produto_repo: SupabaseProdutoRepository
@@ -47,7 +46,6 @@ class AppContainer:
     editar_produto_uc: EditarProdutoUseCase
     excluir_produto_uc: ExcluirProdutoUseCase
     importar_produtos_uc: ImportarProdutosUseCase
-    alternar_disp_uc: AlternarDisponibilidadeUseCase
     alternar_disp_uc: AlternarDisponibilidadeUseCase
     gerar_cardapio_uc: GerarCardapioUseCase
 
@@ -68,10 +66,6 @@ def montar_dependencias() -> AppContainer:
     )
 
     return AppContainer(
-        gerar_cardapio_uc=gerar_cardapio_uc,
-    )
-
-    return AppContainer(
         vendedor_repo=vendedor_repo,
         loja_repo=loja_repo,
         produto_repo=produto_repo,
@@ -85,6 +79,7 @@ def montar_dependencias() -> AppContainer:
         excluir_produto_uc=ExcluirProdutoUseCase(produto_repo),
         importar_produtos_uc=ImportarProdutosUseCase(produto_repo),
         alternar_disp_uc=AlternarDisponibilidadeUseCase(produto_repo),
+        gerar_cardapio_uc=gerar_cardapio_uc,
     )
 
 
@@ -118,6 +113,7 @@ def main() -> None:
             excluir_produto_uc=app.excluir_produto_uc,
             importar_produtos_uc=app.importar_produtos_uc,
             alternar_disp_uc=app.alternar_disp_uc,
+            gerar_cardapio_uc=app.gerar_cardapio_uc,
         )
         return
 
@@ -145,24 +141,6 @@ def main() -> None:
             cadastrar_loja_uc=app.cadastrar_loja_uc,
             loja_repo=app.loja_repo,
         )
-
-    tab_produtos, tab_cardapio, tab_loja = st.tabs(
-    ["Produtos", "Gerador de Cardápio", "Configurações da Loja"]
-)
-
-with tab_produtos:
-    render_gerenciamento_produtos(...)
-
-with tab_cardapio:
-    render_gerador_cardapio(
-        loja=loja,
-        produto_repo=app.produto_repo,
-        gerar_cardapio_uc=app.gerar_cardapio_uc,
-        url_vitrine=link_vitrine,  # use a mesma variável da URL pública (?loja=...) já exibida no painel
-    )
-
-with tab_loja:
-    render_configuracoes_loja(...)      
 
 
 if __name__ == "__main__":
