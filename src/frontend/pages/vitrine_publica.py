@@ -28,30 +28,86 @@ def _modal_carrinho(loja: Loja) -> None:
         st.warning("Seu carrinho está vazio. Adicione produtos da vitrine.")
         return
 
+    st.markdown(
+        """
+        <style>
+        div[data-testid="stDialog"] div[data-testid="stHorizontalBlock"] {
+            flex-wrap: nowrap !important;
+            align-items: center !important;
+            gap: 4px !important;
+        }
+        div[data-testid="stDialog"] div[data-testid="stHorizontalBlock"] > div:nth-child(1),
+        div[data-testid="stDialog"] div[data-testid="stHorizontalBlock"] > div:nth-child(3) {
+            width: 30px !important;
+            min-width: 30px !important;
+            max-width: 30px !important;
+            flex: 0 0 30px !important;
+        }
+        div[data-testid="stDialog"] div[data-testid="stHorizontalBlock"] > div:nth-child(2) {
+            width: 28px !important;
+            min-width: 28px !important;
+            max-width: 28px !important;
+            flex: 0 0 28px !important;
+        }
+        div[data-testid="stDialog"] div[data-testid="stHorizontalBlock"] > div:nth-child(4) {
+            flex: 1 1 auto !important;
+            min-width: 0 !important;
+        }
+        div[data-testid="stDialog"] div[data-testid="stHorizontalBlock"] button {
+            width: 30px !important;
+            min-width: 30px !important;
+            max-width: 30px !important;
+            height: 30px !important;
+            min-height: 30px !important;
+            padding: 0 !important;
+            border-radius: 8px !important;
+            font-size: 1rem !important;
+            font-weight: 700 !important;
+            line-height: 1 !important;
+            color: #EA1D2C !important;
+            border: 1px solid rgba(128, 128, 128, 0.3) !important;
+            display: inline-flex !important;
+            align-items: center !important;
+            justify-content: center !important;
+        }
+        div[data-testid="stDialog"] div[data-testid="stHorizontalBlock"] button:hover {
+            border-color: #EA1D2C !important;
+            background-color: rgba(234, 29, 44, 0.08) !important;
+        }
+        </style>
+        """,
+        unsafe_allow_html=True,
+    )
+
     total = 0.0
     for pid, item in list(carrinho.items()):
-        st.markdown(f"<div style='margin-bottom: 4px; font-weight: 600;'>{item['nome']}</div>", unsafe_allow_html=True)
+        st.markdown(
+            f"<div style='margin-bottom: 6px; font-weight: 600; font-size: 0.95rem;'>{item['nome']}</div>",
+            unsafe_allow_html=True,
+        )
 
-        c1, c2, c3, c4 = st.columns([1, 1, 1, 2])
+        c1, c2, c3, c4 = st.columns([0.45, 0.4, 0.45, 2.7], vertical_alignment="center")
         with c1:
-            st.button("-", key=f"dec_{pid}", on_click=_alterar_qtd, args=(pid, -1), use_container_width=True)
+            st.button("-", key=f"dec_{pid}", on_click=_alterar_qtd, args=(pid, -1))
         with c2:
             st.markdown(
-                f"<div style='text-align:center; padding-top:6px; font-weight:600; font-size:1.1rem;'>{item['qtd']}</div>",
+                f"<div style='height:30px; display:flex; align-items:center; justify-content:center; "
+                f"font-weight:600; font-size:0.95rem;'>{item['qtd']}</div>",
                 unsafe_allow_html=True,
             )
         with c3:
-            st.button("+", key=f"inc_{pid}", on_click=_alterar_qtd, args=(pid, 1), use_container_width=True)
+            st.button("+", key=f"inc_{pid}", on_click=_alterar_qtd, args=(pid, 1))
         with c4:
             subtotal = item["preco"] * item["qtd"]
             st.markdown(
-                f"<div style='text-align:right; padding-top:6px; font-weight:600;'>R$ {subtotal:.2f}</div>",
+                f"<div style='height:30px; display:flex; align-items:center; justify-content:flex-end; "
+                f"font-weight:600; font-size:0.95rem;'>R$ {subtotal:.2f}</div>",
                 unsafe_allow_html=True,
             )
 
         total += item["preco"] * item["qtd"]
         st.markdown(
-            "<hr style='margin: 0.5em 0; border: none; border-top: 1px solid rgba(128,128,128,0.2);'/>",
+            "<hr style='margin: 0.55em 0; border: none; border-top: 1px solid rgba(128,128,128,0.2);'/>",
             unsafe_allow_html=True,
         )
 
