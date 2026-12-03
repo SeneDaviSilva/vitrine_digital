@@ -1,0 +1,28 @@
+name: Manter Vitrine Digital Online
+
+on:
+  schedule:
+    # Executa automaticamente a cada 6 horas
+    - cron: '0 */6 * * *'
+  # Permite rodar manualmente com 1 clique na aba Actions do GitHub
+  workflow_dispatch:
+
+jobs:
+  keep-alive:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout do repositório
+        uses: actions/checkout@v4
+
+      - name: Configurar Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Instalar Playwright e Chromium
+        run: |
+          pip install playwright
+          playwright install chromium --with-deps
+
+      - name: Acessar vitrine e manter WebSocket ativo
+        run: python .github/scripts/keep_alive.py
