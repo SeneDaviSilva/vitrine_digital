@@ -138,15 +138,19 @@ def _modal_editar_produto(
 
 @st.dialog("Cadastro em Massa")
 def _modal_cadastro_massa(loja_id: UUID, importar_uc: ImportarProdutosUseCase, seq: int) -> None:
-    st.markdown("Cole seus produtos separando-os por uma linha em branco.")
-    st.code("Café Especial\nPreço: 24.90\nCategoria: Bebidas\nDescrição: 250g torra média", language="text")
+    st.markdown("Cole sua lista de produtos abaixo (com ou sem linha em branco entre eles):")
+    st.code(
+        "Café Especial\nPreço: 24,90\nCategoria: Bebidas\nDescrição: 250g torra média\n\n"
+        "Pão de Queijo\nPreço: 6,50\nCategoria: Salgados",
+        language="text",
+    )
 
-    texto_importacao = st.text_area("Bloco de texto:", height=250, key=f"massa_txt_{seq}")
+    texto_importacao = st.text_area("Bloco de texto:", height=260, key=f"massa_txt_{seq}")
 
     if st.button("Importar", type="primary", use_container_width=True, key=f"massa_btn_{seq}"):
         try:
             inseridos = importar_uc.executar(loja_id=loja_id, texto_bruto=texto_importacao)
-            st.session_state["msg_sucesso"] = f"{len(inseridos)} produtos importados."
+            st.session_state["msg_sucesso"] = f"{len(inseridos)} produtos importados com sucesso."
             st.rerun()
         except DomainError as err:
             st.error(str(err))
