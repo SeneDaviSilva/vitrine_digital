@@ -1,5 +1,8 @@
 from dataclasses import dataclass
 from uuid import UUID
+from src.application.use_cases.cardapio.gerar_cardapio import GerarCardapioUseCase
+from src.frontend.pages.gerador_cardapio import render_gerador_cardapio
+from src.infra.rendering.pillow_cardapio_renderer import PillowCardapioRenderer
 
 import streamlit as st
 
@@ -31,7 +34,7 @@ st.set_page_config(page_title="Vitrine Digital", layout="centered")
 
 
 @dataclass
-class AppContainer:
+class AppContainer: 
     vendedor_repo: SupabaseVendedorRepository
     loja_repo: SupabaseLojaRepository
     produto_repo: SupabaseProdutoRepository
@@ -45,6 +48,8 @@ class AppContainer:
     excluir_produto_uc: ExcluirProdutoUseCase
     importar_produtos_uc: ImportarProdutosUseCase
     alternar_disp_uc: AlternarDisponibilidadeUseCase
+    alternar_disp_uc: AlternarDisponibilidadeUseCase
+    gerar_cardapio_uc: GerarCardapioUseCase
 
 
 def montar_dependencias() -> AppContainer:
@@ -54,6 +59,17 @@ def montar_dependencias() -> AppContainer:
     produto_repo = SupabaseProdutoRepository(client)
     storage_repo = SupabaseStorageRepository(client, bucket="produtos")
     hasher = Sha256PasswordHasher()
+
+    cardapio_renderer = PillowCardapioRenderer()
+    gerar_cardapio_uc = GerarCardapioUseCase(
+        loja_repo=loja_repo,
+        produto_repo=produto_repo,
+        renderer=cardapio_renderer,
+    )
+
+    return AppContainer(
+        gerar_cardapio_uc=gerar_cardapio_uc,
+    )
 
     return AppContainer(
         vendedor_repo=vendedor_repo,
@@ -129,6 +145,24 @@ def main() -> None:
             cadastrar_loja_uc=app.cadastrar_loja_uc,
             loja_repo=app.loja_repo,
         )
+
+    tab_produtos, tab_cardapio, tab_loja = st.tabs(
+    ["Produtos", "Gerador de Cardápio", "Configurações da Loja"]
+)
+
+with tab_produtos:
+    render_gerenciamento_produtos(...)
+
+with tab_cardapio:
+    render_gerador_cardapio(
+        loja=loja,
+        produto_repo=app.produto_repo,
+        gerar_cardapio_uc=app.gerar_cardapio_uc,
+        url_vitrine=link_vitrine,  # use a mesma variável da URL pública (?loja=...) já exibida no painel
+    )
+
+with tab_loja:
+    render_configuracoes_loja(...)      
 
 
 if __name__ == "__main__":
