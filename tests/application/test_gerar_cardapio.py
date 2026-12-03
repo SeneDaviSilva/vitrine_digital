@@ -1,4 +1,4 @@
-from typing import List, Optional, Tuple
+from typing import List, Optional, Set, Tuple
 from uuid import UUID, uuid4
 
 import pytest
@@ -24,13 +24,18 @@ class FakeLojaRepository:
 
 
 class FakeProdutoRepository:
-    def __init__(self, produtos: Optional[List[Produto]] = None) -> None:
+    def __init__(
+        self,
+        produtos: Optional[List[Produto]] = None,
+        ocultos: Optional[Set[UUID]] = None,
+    ) -> None:
         self._produtos = produtos or []
+        self._ocultos = ocultos or set()
 
     def listar_por_loja(self, loja_id: UUID, apenas_visiveis: bool = True) -> List[Produto]:
         itens = [p for p in self._produtos if p.loja_id == loja_id]
         if apenas_visiveis:
-            itens = [p for p in itens if getattr(p, "disponivel", True)]
+            itens = [p for p in itens if p.id not in self._ocultos]
         return itens
 
 
@@ -64,7 +69,6 @@ def _criar_produto(
     nome: str,
     categoria: str,
     preco: float = 15.0,
-    disponivel: bool = True,
 ) -> Produto:
     return Produto(
         id=uuid4(),
@@ -73,7 +77,6 @@ def _criar_produto(
         preco=preco,
         categoria=categoria,
         descricao="Descrição de teste",
-        disponivel=disponivel,
     )
 
 
@@ -144,12 +147,12 @@ def test_gerar_cardapio_falha_quando_loja_inexistente() -> None:
 def test_gerar_cardapio_ignora_produtos_indisponiveis() -> None:
     loja = _criar_loja()
     assert loja.id is not None
-    p_oculto = _criar_produto(loja.id, "Item Pausado", "Geral", disponivel=False)
+    p_oculto = _criar_produto(loja.id, "Item Pausado", "Geral")
     assert p_oculto.id is not None
 
     use_case = GerarCardapioUseCase(
         loja_repo=FakeLojaRepository([loja]),
-        produto_repo=FakeProdutoRepository([p_oculto]),
+        produto_repo=FakeProdutoRepository([p_oculto], ocultos={p_oculto.id}),
         renderer=FakeCardapioRenderer(),
     )
 
