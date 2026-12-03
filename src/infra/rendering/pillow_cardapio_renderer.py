@@ -1,9 +1,10 @@
 import io
-import math
 import re
 import urllib.request
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
-from typing import Dict, List, Optional, Tuple
+from typing import Dict, List, Optional, Set, Tuple
+from urllib.parse import quote, urlsplit, urlunsplit
 
 import qrcode
 from PIL import Image, ImageDraw, ImageFont, ImageOps
@@ -22,7 +23,7 @@ class PillowCardapioRenderer(CardapioRendererPort):
     _FOOTER_HEIGHT = 148
     _FOOTER_BOTTOM_MARGIN = 48
 
-    def __init__(self, timeout_download: float = 6.0) -> None:
+    def __init__(self, timeout_download: float = 3.5) -> None:
         self._timeout = timeout_download
         self._font_regular_path = self._FONTS_DIR / "Lato-Regular.ttf"
         self._font_bold_path = self._FONTS_DIR / "Lato-Bold.ttf"
@@ -44,8 +45,9 @@ class PillowCardapioRenderer(CardapioRendererPort):
         ]
         total_paginas = len(paginas_produtos)
 
-        cache_imagens: Dict[str, Optional[Image.Image]] = {}
-        logo_img = self._baixar_imagem(getattr(loja, "logo_url", None), cache_imagens)
+        cache_imagens = self._precarregar_imagens(loja, produtos)
+        logo_url = getattr(loja, "logo_url", None)
+        logo_img = cache_imagens.get(logo_url.strip()) if isinstance(logo_url, str) and logo_url.strip() else None
 
         qr_img: Optional[Image.Image] = None
         if config.exibir_qrcode and url_vitrine:
@@ -90,12 +92,60 @@ class PillowCardapioRenderer(CardapioRendererPort):
             )
 
             buffer = io.BytesIO()
-            canvas.save(buffer, format="PNG", optimize=True)
+            canvas.save(buffer, format="PNG", compress_level=2)
             resultados_png.append(buffer.getvalue())
 
         return resultados_png
 
-    def _carregar_fonte(self, tamanho: int, negrito: bool = False) -> ImageFont.FreeTypeFont | ImageFont.ImageFont:
+    def _precarregar_imagens(
+        self,
+        loja: Loja,
+        produtos: List[Produto],
+    ) -> Dict[str, Optional[Image.Image]]:
+        urls: Set[str] = set()
+        logo_url = getattr(loja, "logo_url", None)
+        if isinstance(logo_url, str) and logo_url.strip():
+            urls.add(logo_url.strip())
+
+        for produto in produtos:
+            foto = self._obter_url_foto(produto)
+            if isinstance(foto, str) and foto.strip():
+                urls.add(foto.strip())
+
+        if not urls:
+            return {}
+
+        cache: Dict[str, Optional[Image.Image]] = {}
+        with ThreadPoolExecutor(max_workers=min(6, len(urls))) as executor:
+            futuros = {executor.submit(self._baixar_imagem_unica, u): u for u in urls}
+            for futuro, url in futuros.items():
+                cache[url] = futuro.result()
+        return cache
+
+    def _baixar_imagem_unica(self, url_limpa: str) -> Optional[Image.Image]:
+        try:
+            url_segura = self._normalizar_url(url_limpa)
+            req = urllib.request.Request(
+                url_segura,
+                headers={"User-Agent": "VitrineDigital-CardapioRenderer/1.0"},
+            )
+            with urllib.request.urlopen(req, timeout=self._timeout) as resp:
+                dados = resp.read()
+            return Image.open(io.BytesIO(dados)).convert("RGBA")
+        except Exception:
+            return None
+
+    @staticmethod
+    def _normalizar_url(url: str) -> str:
+        partes = urlsplit(url)
+        caminho_codificado = quote(partes.path, safe="/%:@!$&'()*+,;=-._~")
+        return urlunsplit(
+            (partes.scheme, partes.netloc, caminho_codificado, partes.query, partes.fragment)
+        )
+
+    def _carregar_fonte(
+        self, tamanho: int, negrito: bool = False
+    ) -> ImageFont.FreeTypeFont | ImageFont.ImageFont:
         caminho = self._font_bold_path if negrito else self._font_regular_path
         try:
             if caminho.exists():
@@ -103,33 +153,6 @@ class PillowCardapioRenderer(CardapioRendererPort):
         except OSError:
             pass
         return ImageFont.load_default()
-
-    def _baixar_imagem(
-        self,
-        url: Optional[str],
-        cache: Dict[str, Optional[Image.Image]],
-    ) -> Optional[Image.Image]:
-        if not url or not isinstance(url, str):
-            return None
-        url_limpa = url.strip()
-        if not url_limpa:
-            return None
-        if url_limpa in cache:
-            return cache[url_limpa]
-
-        try:
-            req = urllib.request.Request(
-                url_limpa,
-                headers={"User-Agent": "VitrineDigital-CardapioRenderer/1.0"},
-            )
-            with urllib.request.urlopen(req, timeout=self._timeout) as resp:
-                dados = resp.read()
-            img = Image.open(io.BytesIO(dados)).convert("RGBA")
-            cache[url_limpa] = img
-            return img
-        except Exception:
-            cache[url_limpa] = None
-            return None
 
     @staticmethod
     def _gerar_qrcode(url: str) -> Image.Image:
@@ -299,7 +322,7 @@ class PillowCardapioRenderer(CardapioRendererPort):
         img_y = y + (h - img_size) // 2
 
         url_foto = self._obter_url_foto(produto)
-        foto_pil = self._baixar_imagem(url_foto, cache_imagens)
+        foto_pil = cache_imagens.get(url_foto.strip()) if isinstance(url_foto, str) and url_foto.strip() else None
 
         if foto_pil is not None:
             foto_pronta = self._recortar_arredondado(
@@ -410,7 +433,12 @@ class PillowCardapioRenderer(CardapioRendererPort):
         texto_x = fx + 28
 
         if total_paginas > 1:
-            draw.text((texto_x, fy + 18), "Faça seu pedido pelo WhatsApp:", fill=paleta.texto_secundario, font=f_cta)
+            draw.text(
+                (texto_x, fy + 18),
+                "Faça seu pedido pelo WhatsApp:",
+                fill=paleta.texto_secundario,
+                font=f_cta,
+            )
             draw.text((texto_x, fy + 50), whats_fmt, fill=paleta.destaque, font=f_whats)
             draw.text(
                 (texto_x, fy + 98),
@@ -419,7 +447,12 @@ class PillowCardapioRenderer(CardapioRendererPort):
                 font=f_pag,
             )
         else:
-            draw.text((texto_x, fy + 24), "Peça online ou pelo WhatsApp:", fill=paleta.texto_secundario, font=f_cta)
+            draw.text(
+                (texto_x, fy + 24),
+                "Peça online ou pelo WhatsApp:",
+                fill=paleta.texto_secundario,
+                font=f_cta,
+            )
             draw.text((texto_x, fy + 58), whats_fmt, fill=paleta.destaque, font=f_whats)
             if qr_img is not None:
                 draw.text(
@@ -446,6 +479,9 @@ class PillowCardapioRenderer(CardapioRendererPort):
 
     @staticmethod
     def _obter_url_foto(produto: Produto) -> Optional[str]:
+        imagens_url = getattr(produto, "imagens_url", None)
+        if isinstance(imagens_url, list) and imagens_url:
+            return imagens_url[0]
         imagens = getattr(produto, "imagens", None)
         if isinstance(imagens, list) and imagens:
             return imagens[0]
@@ -511,7 +547,9 @@ class PillowCardapioRenderer(CardapioRendererPort):
                 if atual:
                     linhas.append(atual)
                     if len(linhas) == max_linhas:
-                        linhas[-1] = self._truncar_linha(draw, f"{linhas[-1]} {palavra}", fonte, max_largura)
+                        linhas[-1] = self._truncar_linha(
+                            draw, f"{linhas[-1]} {palavra}", fonte, max_largura
+                        )
                         return linhas
                     atual = palavra
                 else:
