@@ -1,159 +1,174 @@
 # Vitrine Digital
 
-Plataforma web *mobile-first* de catálogos digitais e gestão comercial para microempreendedores e pequenos negócios. O sistema permite que lojistas gerenciem seus produtos, organizem categorias e compartilhem um link público para recebimento de pedidos estruturados diretamente via WhatsApp.
+Plataforma web multi-lojas de catálogo digital e conversão de pedidos via WhatsApp, desenvolvida para microempreendedores, comerciantes locais e trabalhadores autônomos divulgarem seus produtos de forma simples, profissional e gratuita.
 
-O projeto foi estruturado aplicando **Domain-Driven Design (DDD)**, **Clean Architecture** e princípios **SOLID**, garantindo desacoplamento entre regras de negócio, interface gráfica e infraestrutura de dados.
+**Aplicação em Produção:** [vitrine-digital.streamlit.app](https://vitrine-digital.streamlit.app)
 
 ---
 
 ## Funcionalidades
 
-- **Vitrine Pública (*Mobile-First*):**
-  - Acesso via link exclusivo codificado por loja (`?loja=<token>`).
-  - Filtragem dinâmica por categorias ordenadas pelo lojista.
-  - Visualização de até 3 imagens por produto, montagem de pedido e envio formatado para o WhatsApp da loja.
-- **Painel do Lojista:**
-  - Autenticação por e-mail/senha e recuperação de acesso validada via e-mail + WhatsApp cadastrado.
-  - Cadastro, edição, exclusão e controle rápido de disponibilidade (`disponivel` / `esgotado`).
-  - Importação em massa de produtos via bloco de texto estruturado (*parser* dedicado).
-  - Personalização de perfil da loja, upload de logotipo e ordenação de exibição das categorias.
-- **Administração Global:**
-  - Visão consolidada das lojas cadastradas e acesso administrativo para suporte operacional.
+### Vitrine Pública do Cliente (`?loja=<token>`)
+* **Catálogo Direto (Zero-Friction):** Exibe imediatamente todos os produtos disponíveis agrupados na ordem de categorias definida pelo lojista, com filtros rápidos por categoria.
+* **Carrinho Interativo:** Adição e ajuste ágil de quantidades em formato compacto, cálculo automático de subtotais e total do pedido.
+* **Fechamento via WhatsApp:** Geração automática de mensagem estruturada com os itens escolhidos e redirecionamento direto para o WhatsApp da loja.
+
+### Painel Administrativo do Lojista
+* **Gestão de Produtos:** Cadastro individual, edição, exclusão, controle de disponibilidade (ativo/pausado) e upload de até 3 imagens por item.
+* **Importação em Massa:** Cadastro rápido de múltiplos produtos a partir de blocos de texto colados, com validação automática de preços, categorias e descrições.
+* **Gerador de Cardápio em PNG:** Criação de artes promocionais prontas para Status do WhatsApp e Instagram Stories (`1080x1920`) ou Feed (`1080x1350`), com 3 temas de cores, paginação automática, download individual ou em `.zip` e **QR Code** integrado apontando para a vitrine da loja.
+* **Personalização da Loja:** Configuração de nome comercial, logotipo, descrição, WhatsApp de atendimento e ordenação personalizada das categorias.
+
+### Administração Global e Operação
+* **Painel Admin Master:** Visão consolidada das lojas cadastradas na plataforma para acompanhamento e suporte.
+* **Disponibilidade Contínua:** Rotina automatizada via GitHub Actions com Playwright para manter a aplicação web e as conexões com o banco de dados ativas.
 
 ---
 
 ## Arquitetura do Projeto
 
-A regra de dependência aponta estritamente de fora para dentro: as camadas internas (`domain` e `application`) não possuem dependências de frameworks externos como Streamlit ou Supabase.
+O sistema segue os princípios de **Clean Architecture**, **Domain-Driven Design (DDD)** e **SOLID**, isolando as regras de negócio da interface web e dos serviços externos de banco e armazenamento.
 
 ```mermaid
-flowchart TD
-    UI[Frontend - Streamlit Pages & Components] --> APP[Application - Use Cases & Parsers]
-    MAIN[main.py - Composition Root] --> UI
-    MAIN --> APP
-    MAIN --> INFRA[Infra - Supabase, Storage & Security]
-    APP --> DOM[Domain - Entities, Enums & Repository Contracts]
-    INFRA --> DOM
+flowchart TB
+    subgraph Frontend ["Camada de Apresentação (Streamlit)"]
+        UI_Vitrine["Vitrine Pública & Carrinho"]
+        UI_Lojista["Painel do Lojista & Gerador PNG"]
+        UI_Admin["Painel Admin Master & Auth"]
+    end
+
+    subgraph Application ["Camada de Aplicação (Use Cases)"]
+        UC_Auth["Autenticação & Cadastro"]
+        UC_Loja["Gestão da Loja"]
+        UC_Prod["CRUD & Importação de Produtos"]
+        UC_Cardapio["GerarCardapioUseCase"]
+    end
+
+    subgraph Domain ["Camada de Domínio (Núcleo)"]
+        Entidades["Entidades & Value Objects\n(Vendedor, Loja, Produto, ConfiguracaoCardapio)"]
+        Ports["Interfaces / Ports\n(Repositories, Storage, CardapioRendererPort)"]
+    end
+
+    subgraph Infra ["Camada de Infraestrutura (Adapters)"]
+        Supabase_DB["Supabase PostgreSQL Repositories"]
+        Supabase_Storage["Supabase Storage (Bucket Produtos)"]
+        Pillow_Renderer["PillowCardapioRenderer + QRCode"]
+        Security["SHA-256 Hasher & TokenVitrineEncoder"]
+    end
+
+    Frontend --> Application
+    Application --> Domain
+    Infra -.->|Implementa| Domain
 ```
 
-### Estrutura de Diretórios
+### Fluxo do Cliente e Geração de Cardápio
 
-```text
-vitrine_digital/
-├── main.py                          # Composition Root e roteamento principal
-├── pytest.ini                       # Configuração da suíte de testes
-├── requirements.txt                 # Dependências do projeto
-├── src/
-│   ├── domain/                      # Núcleo de negócio puro (sem dependências externas)
-│   │   ├── entities/                # Entidades com autovalidação (Vendedor, Loja, Produto)
-│   │   ├── enums/                   # Tipos e status de domínio
-│   │   ├── repositories/            # Contratos abstratos (ABC)
-│   │   └── exceptions.py            # Exceções semânticas de negócio
-│   ├── application/                 # Orquestração dos fluxos do sistema
-│   │   ├── parsers/                 # Conversor de texto em lote para entidades
-│   │   └── use_cases/               # Casos de uso (auth, loja, produto)
-│   ├── infra/                       # Implementações técnicas e adaptadores externos
-│   │   ├── database/                # Configuração e cliente singleton do Supabase
-│   │   ├── mappers/                 # Tradução entre registros relacionais e entidades
-│   │   ├── repositories/            # Repositórios concretos Supabase
-│   │   ├── security/                # Hashing de senhas e codificação de tokens de URL
-│   │   └── storage/                 # Integração com Supabase Storage
-│   └── frontend/                    # Camada de apresentação desacoplada
-│       ├── components/              # Componentes visuais reutilizáveis
-│       ├── pages/                   # Telas da vitrine, autenticação e painéis
-│       └── styles/                  # Folha de estilos CSS (Light/Dark Mode)
-└── tests/
-    ├── conftest.py                  # Repositórios em memória (In-Memory Fakes) e fixtures
-    ├── unit/                        # Testes isolados de entidades, parsers e segurança
-    └── integration/                 # Testes de fluxos completos, carga e concorrência
+```mermaid
+sequenceDiagram
+    actor Lojista
+    actor Cliente
+    participant App as Vitrine Digital (Streamlit)
+    participant Renderer as PillowCardapioRenderer
+    participant DB as Supabase (DB & Storage)
+    participant WhatsApp
+
+    Lojista->>App: Seleciona produtos, tema e formato
+    App->>DB: Consulta loja e produtos ativos
+    App->>Renderer: Renderiza páginas PNG + QR Code
+    Renderer-->>Lojista: Entrega imagens prontas (.PNG / .ZIP)
+
+    Cliente->>App: Acessa link ou lê QR Code (?loja=token)
+    App->>DB: Carrega vitrine e catálogo disponível
+    Cliente->>App: Monta carrinho e finaliza pedido
+    App->>WhatsApp: Abre conversa com resumo formatado
 ```
 
 ---
 
-## Modelagem de Dados
+## Estrutura de Diretórios
 
-O banco relacional (PostgreSQL/Supabase) separa identidade de acesso (`vendedores`), perfil comercial (`lojas`) e catálogo (`produtos`):
-
-```mermaid
-erDiagram
-    VENDEDORES ||--|| LOJAS : possui
-    LOJAS ||--o{ PRODUTO : cataloga
-
-    VENDEDORES {
-        uuid id PK
-        string nome
-        string email UK
-        string senha_hash
-        string tipo_usuario
-        timestamp created_at
-    }
-
-    LOJAS {
-        uuid id PK
-        uuid vendedor_id FK
-        string nome_loja UK
-        string whatsapp UK
-        string descricao
-        string logo_url
-        string categorias_ordem
-        timestamp created_at
-    }
-
-    PRODUTO {
-        uuid id PK
-        uuid loja_id FK
-        string nome
-        float preco
-        string categoria
-        string descricao
-        string imagem_url
-        string imagem_url_2
-        string imagem_url_3
-        string status
-        timestamp created_at
-    }
+```text
+vitrine_digital/
+├── .github/
+│   ├── scripts/
+│   │   └── keep_alive.py              # Script Playwright para manter sessão ativa
+│   └── workflows/
+│       └── keep_alive.yml             # Agendamento periódico no GitHub Actions
+├── src/
+│   ├── domain/
+│   │   ├── entities/                  # Entidades (Vendedor, Loja, Produto, Cardápio)
+│   │   ├── exceptions/                # Exceções de domínio
+│   │   ├── repositories/              # Contratos de persistência e storage
+│   │   └── services/                  # Interfaces de serviços (CardapioRendererPort)
+│   ├── application/
+│   │   └── use_cases/                 # Casos de uso (auth, loja, produto, cardapio)
+│   ├── infra/
+│   │   ├── assets/fonts/              # Fontes estáticas (.ttf) para renderização
+│   │   ├── database/                  # Conexão com Supabase
+│   │   ├── rendering/                 # Implementação gráfica com Pillow e QRCode
+│   │   ├── repositories/              # Repositórios Supabase
+│   │   ├── security/                  # Hash de senhas e tokens de vitrine
+│   │   └── storage/                   # Upload de imagens no Supabase Storage
+│   └── frontend/
+│       ├── components/                # Headers, cards e estilos reutilizáveis
+│       └── pages/                     # Páginas públicas, de autenticação e administrativas
+├── tests/                             # Testes unitários com pytest e repositórios fake
+├── main.py                            # Composition Root e roteamento principal
+├── pytest.ini                         # Configuração da suíte de testes
+└── requirements.txt                   # Dependências da aplicação
 ```
 
 ---
 
 ## Tecnologias Utilizadas
 
-- **Linguagem:** Python 3.11+
-- **Interface Web:** Streamlit
-- **Banco de Dados e Storage:** Supabase (PostgreSQL + Storage Buckets)
-- **Testes Automatizados:** Pytest
+* **Linguagem e Framework Web:** Python 3, Streamlit
+* **Banco de Dados e Storage:** Supabase (PostgreSQL e Storage Buckets)
+* **Processamento Gráfico:** Pillow (`PIL`) e `qrcode`
+* **Qualidade e Testes:** `pytest`
+* **Automação (CI):** GitHub Actions e Playwright
 
 ---
 
 ## Execução Local
 
-1. **Clone o repositório e instale as dependências:**
+1. **Clone o repositório e acesse a pasta:**
    ```bash
-   git clone <url-do-seu-repositorio>
+   git clone [https://github.com/SeneDaviSilva/vitrine_digital.git](https://github.com/SeneDaviSilva/vitrine_digital.git)
    cd vitrine_digital
+   ```
+
+2. **Crie um ambiente virtual e instale as dependências:**
+   ```bash
+   python -m venv .venv
+   # Windows (PowerShell):
+   .venv\Scripts\Activate.ps1
+   # Linux/macOS:
+   source .venv/bin/activate
+
    pip install -r requirements.txt
    ```
 
-2. **Configure as credenciais do Supabase:**
-   Crie o arquivo `.streamlit/secrets.toml` na raiz do projeto:
+3. **Configure as variáveis de ambiente:**
+   Crie o arquivo `.streamlit/secrets.toml` na raiz do projeto com as credenciais do Supabase:
    ```toml
-   SUPABASE_URL = "sua_url_do_supabase"
-   SUPABASE_KEY = "sua_chave_anon_ou_service_role"
+   SUPABASE_URL = "[https://seu-projeto.supabase.co](https://seu-projeto.supabase.co)"
+   SUPABASE_KEY = "sua-chave-publica-ou-service-role"
    ADMIN_EMAIL = "admin@vitrinedigital.com"
-   ADMIN_PASSWORD = "sua_senha_admin"
+   ADMIN_PASSWORD = "sua-senha-administrativa"
    ```
 
-3. **Inicie a aplicação:**
+4. **Inicie a aplicação:**
    ```bash
    streamlit run main.py
    ```
 
 ---
 
-## Suíte de Testes
+## Testes Automatizados
 
-Os testes utilizam implementações em memória dos contratos de repositório (`tests/conftest.py`), permitindo validar regras de domínio, fluxos ponta a ponta, importação em massa de 1.000 itens e concorrência sem depender de conexão externa:
+A camada de aplicação e as regras de negócio contam com testes unitários isolados de banco externo:
 
 ```bash
-python -m pytest
+python -m pytest -v
 ```
