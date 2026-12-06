@@ -1,5 +1,7 @@
 # Vitrine Digital
 
+Projeto de Extensão Acadêmica (**PEX III**) do curso de Análise e Desenvolvimento de Sistemas da Descomplica.
+
 Plataforma web multi-lojas de catálogo digital e conversão de pedidos via WhatsApp, desenvolvida para microempreendedores, comerciantes locais e trabalhadores autônomos divulgarem seus produtos de forma simples, profissional e gratuita.
 
 **Aplicação em Produção:** [vitrine-digital.streamlit.app](https://vitrine-digital.streamlit.app)
